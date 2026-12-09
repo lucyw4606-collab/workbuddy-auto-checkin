@@ -1256,7 +1256,7 @@ def finish_checkin(
     code = conclude(payload, creds, before, before_error, claimed)
     growth = payload.get("growth")
     if isinstance(growth, dict) and growth.get("calendar_lit") is False:
-        return EXIT_BUSINESS
+        return code
     return code
 
 
