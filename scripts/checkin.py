@@ -2216,21 +2216,33 @@ def perform(status_only: bool, creds: dict[str, str]) -> int:
             EXIT_BUSINESS,
         )
 
-    _, _, after_body = post_with_fallback(
-        STATUS_PATHS[0],
-        creds,
-        extra_paths=STATUS_PATHS[1:],
-    )
-    after_summary = summarize(after_body)
-    granted = claim_summary.get("credit")
-    if granted is None:
-        granted = after_summary.get("credit")
-    note = confirm_new_grant(
-        status_summary.get("total_credit"),
-        after_summary.get("total_credit"),
-        granted,
-        after_summary.get("streak_days"),
-    )
+    after_body: dict[str, Any] = {}
+    after_summary: dict[str, Any] = {}
+    note = ""
+    for attempt in range(3):
+        _, _, after_body = post_with_fallback(
+            STATUS_PATHS[0],
+            creds,
+            extra_paths=STATUS_PATHS[1:],
+        )
+        after_summary = summarize(after_body)
+        granted = claim_summary.get("credit")
+        if granted is None:
+            granted = after_summary.get("credit")
+        try:
+            note = confirm_new_grant(
+                status_summary.get("total_credit"),
+                after_summary.get("total_credit"),
+                granted,
+                after_summary.get("streak_days"),
+            )
+            break
+        except CheckinError:
+            # 领取接口可能先返回成功，状态接口的本期累计/连续天数有几秒缓存延迟。
+            # 重读后再校验，给数据追上的时间；多次重读仍不满足才视为真正未到账。
+            if attempt == 2:
+                raise
+            time.sleep(3)
     merged = {**claim_summary, **{k: v for k, v in after_summary.items() if v is not None}}
     report = format_report("CLAIMED", merged, logged_message(claim_body, creds))
     payload = {
@@ -2286,3 +2298,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
